@@ -54,3 +54,10 @@ def test_from_dict_rejects_newer_schema_and_garbage():
         Project.from_dict({"schema_version": 99})
     with pytest.raises(ValueError):
         Project.from_dict({"box": "x"})
+
+
+def test_legacy_0217_project_loads_as_0301():
+    from kolikesimapp.core.models import Project
+    d = Project().to_dict()
+    d["box"]["box_type"] = "0217"
+    assert Project.from_dict(d).box.box_type == "0301"

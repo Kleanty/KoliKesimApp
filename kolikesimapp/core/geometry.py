@@ -417,38 +417,32 @@ def _calculate_glue_flap_width(material_thickness: float) -> float:
 # Paylaşılan yardımcı: major/minor kapak derinlikleri (02-serisi slotlu kutular)
 # ============================================================================
 #
-# KRİTİK GEOMETRİ NOTU: panel sırası her zaman (Yan1, Ön, Yan2, Arka) =
-# (W, L, W, L) şeklindedir. Yan panellerin (menteşe uzunluğu = W) kapakları,
-# katlandığında kutunun L (uzunluk) yönünde açılır - bu yüzden derinlikleri
-# L'ye bağlı olmalıdır. Ön/Arka panellerin (menteşe uzunluğu = L) kapakları
-# ise W (genişlik) yönünde açılır - derinlikleri W'ye bağlı olmalıdır.
+# FEFCO 02-serisi kuralı (Fibrebox Association / FEFCO kılavuzları): RSC'de
+# TÜM kapaklar aynı uzunluktadır ve bu uzunluk kutu genişliğinin (W, yani
+# plandaki KISA kenar) yarısıdır; uzun (L menteşeli) kapaklar kutunun ortasında
+# buluşur. Yan (W menteşeli) kapaklar da aynı W/2 derinliktedir - L/2 DEĞİL.
+# (Eski sürüm yan kapakları L/2 yapıyordu: kapaklar üst üste 3 kat biniyor ve
+# kutu gerçek bir 0201 olmuyordu.)
 #
-# Önceki bir sürümde bu iki yön birbirine karıştırılmış (her iki kapak tipi
-# de yalnızca W kullanılarak hesaplanmış), bu da L, W'den belirgin şekilde
-# büyük olan (çoğu gerçek koli böyledir) kutularda üst/alt yüzeyin ortasında,
-# L boyunca uzanan dikdörtgen bir BOŞLUK bırakıyordu - yani kutu fiziksel
-# olarak tam kapanmıyordu. Bu fonksiyon, doğru eksen eşlemesini TEK bir
-# yerden garanti eder; tüm 02-serisi üreticiler (0201/0202/0203) buradan
-# beslenir.
+# Panel sırası her zaman (Yan1, Ön, Yan2, Arka) = (W, L, W, L).
+#   0201: kapak = W/2          (uzun kapaklar ortada, `clearance` aralıkla buluşur)
+#   0202: kapak = W/2 + bindirme (dış kapaklar >= ~25 mm üst üste biner)
+#   0203: kapak = W            (dış kapaklar tamamen üst üste biner;
+#                               kaynak: "within one inch of complete overlap")
 def _rsc_flap_depths(flat_L: float, flat_W: float, t: float, clearance: float,
                       overlap: float = 0.0, full_overlap: bool = False) -> Tuple[float, float]:
-    """Ön/Arka (major, W-tabanlı) ve Yan (minor, L-tabanlı) kapak derinliklerini döndürür."""
+    """(uzun/L-menteşeli kapak derinliği, kısa/W-menteşeli kapak derinliği) döndürür.
+    FEFCO 02-serisinde ikisi AYNIDIR; imza geriye uyumluluk için iki değer döner."""
     if full_overlap:
-        # 0203 - neredeyse W'nin tamamı kadar (çift katmanlı üst/alt yüzey)
-        major_depth = max(flat_W - t * 2.0 - 5.0, flat_W / 2.0)
+        depth = max(flat_W - clearance, flat_W / 2.0)
     else:
-        # 0201 (overlap=0) veya 0202 (overlap>0, kısmi bindirme)
-        major_depth = max(flat_W / 2.0 - t * 0.5 + overlap, t)
-
-    # Yan panel kapakları L yönünde uzanır; ortada buluşmamaları için
-    # `clearance` kadar kısaltılır (major kapakların altında kalırlar).
-    minor_depth = max(flat_L / 2.0 - clearance / 2.0, t)
-
-    return major_depth, minor_depth
+        depth = max(flat_W / 2.0 - clearance / 2.0 + overlap, t)
+    return depth, depth
 
 
 def _generate_slotted_box(box: BoxParams, material: Material, box_type: str,
-                           overlap: float = 0.0, full_overlap: bool = False) -> FlatPattern:
+                           overlap: float = 0.0, full_overlap: bool = False,
+                           center_special: bool = False) -> FlatPattern:
     """02-serisi (RSC ailesi) slotlu kutuların ortak gövde + kapak inşası."""
     L, W, H = float(box.length), float(box.width), float(box.height)
     t = max(float(material.thickness), 0.01)
@@ -457,6 +451,10 @@ def _generate_slotted_box(box: BoxParams, material: Material, box_type: str,
     glue_flap = _calculate_glue_flap_width(t)
     clearance = max(float(box.minor_flap_clearance), t)
     major_depth, minor_depth = _rsc_flap_depths(flat_L, flat_W, t, clearance, overlap=overlap, full_overlap=full_overlap)
+    if center_special:
+        # 0204 (CSSC): iç (W menteşeli) kapaklar da kutunun merkezinde buluşur
+        # -> derinlik L/2. Dış (L menteşeli) kapaklar W/2 kalır.
+        minor_depth = max(flat_L / 2.0 - clearance / 2.0, t)
 
     polygons = []
     chamfer = min(15.0, glue_flap * 0.4, flat_H * 0.25)
@@ -533,51 +531,168 @@ def generate_fefco_0203_pattern(box: BoxParams, material: Material) -> FlatPatte
     return _generate_slotted_box(box, material, "0203", full_overlap=True)
 
 
+# 3b. FEFCO 0204: Center Special Slotted Container (CSSC)
 # ============================================================================
-# 4. FEFCO 0301 / 0217: Teleskopik Kutu (Ayrı Taban Gövde + Ayrı Kapak)
+# İç ve dış kapaklar farklı boyda kesilir; iki çift de kutunun ortasında buluşur
+# (kaynak: Fibrebox Association - "both pairs of flaps meet in the center").
+def generate_fefco_0204_pattern(box: BoxParams, material: Material) -> FlatPattern:
+    return _generate_slotted_box(box, material, "0204", center_special=True)
+
+
 # ============================================================================
-#
-# İkisi de aynı mekanizmayı kullanır (taban + üzerine oturan ayrı kapak);
-# fark yalnızca kapağın derinliğidir:
-#   - 0301: sığ kapak (kutu kapağı / shoe-box tarzı), lid_depth_ratio küçük
-#   - 0217: derin kapak (arşiv/depolama kutusu, kapak yüksekliğin büyük
-#     kısmını kaplar), lid_depth_ratio büyük
-def _generate_telescope_box(box: BoxParams, material: Material, box_type: str, lid_depth_ratio: float) -> FlatPattern:
+# Ortak: tek parça TEPSİ açınımı (taban + 4 duvar + 4 köşe yapıştırma dili)
+# ============================================================================
+def _tray_polygons(ox: float, oy: float, Lf: float, Wf: float, d: float) -> List[Polygon]:
+    """(ox, oy) sol-alt köşeli tabanın etrafına dört duvar ve köşe dilleri çizer.
+
+    Uzun duvarlar (L genişliğinde) tabana, kısa duvarlar (d x W) tabana menteşelidir.
+    Köşe dilleri KISA duvarlara menteşelidir ve uzun duvardan FLAP_SLOT_GAP kadar
+    ayrılır (lazer ayırsın, FOLD olarak birleştirmesin).
+    """
+    g = FLAP_SLOT_GAP
+    polys = [
+        _polygon_rectangle(ox, oy, Lf, Wf),            # taban
+        _polygon_rectangle(ox, oy - d, Lf, d),         # alt uzun duvar
+        _polygon_rectangle(ox, oy + Wf, Lf, d),        # üst uzun duvar
+        _polygon_rectangle(ox - d, oy, d, Wf),         # sol kısa duvar
+        _polygon_rectangle(ox + Lf, oy, d, Wf),        # sağ kısa duvar
+    ]
+    tab = max(d - g, 1.0)
+    polys += [
+        _polygon_rectangle(ox - d, oy - d, tab, d),            # sol-alt dil
+        _polygon_rectangle(ox - d, oy + Wf, tab, d),           # sol-üst dil
+        _polygon_rectangle(ox + Lf + g, oy - d, tab, d),       # sağ-alt dil
+        _polygon_rectangle(ox + Lf + g, oy + Wf, tab, d),      # sağ-üst dil
+    ]
+    return polys
+
+
+# ============================================================================
+# 4. FEFCO 0301: Tam Teleskop (iki ayrı tepsi: taban + üstüne geçen kapak)
+# ============================================================================
+# FEFCO 0301 "Full Telescope Design Style": iki ayrı kesilmiş/çizilmiş tepsiden
+# oluşur; kapak tabanın dışına geçer (kaynak: Packsize / Fibrebox Association).
+# Kapak iç ölçüsü = tabanın dış ölçüsü + hava payı. Kapak derinliği varsayılan
+# olarak H/2 (en az 20 mm).
+def generate_fefco_0301_pattern(box: BoxParams, material: Material) -> FlatPattern:
     L, W, H = float(box.length), float(box.width), float(box.height)
     t = max(float(material.thickness), 0.01)
-    flat_L, flat_W = _flat_dimension(L, t), _flat_dimension(W, t)
+    flat_L, flat_W, flat_H = _flat_dimension(L, t), _flat_dimension(W, t), _flat_dimension(H, t)
 
-    skirt = max(20.0, t * 5.0, H * lid_depth_ratio)
+    fit = 2.0 * t + max(float(box.minor_flap_clearance), t) / 2.0   # kapak payı (her yön toplamı)
+    lid_L, lid_W = flat_L + fit, flat_W + fit
+    lid_d = max(flat_H * 0.5, 20.0)
 
-    base = generate_fefco_0201_pattern(box, material)
-    polygons = list(base.polygons)
+    gap = 20.0
+    polygons = _tray_polygons(flat_H, flat_H, flat_L, flat_W, flat_H)
+    lid_ox = flat_H + flat_L + flat_H + gap + lid_d
+    polygons += _tray_polygons(lid_ox, flat_H, lid_L, lid_W, lid_d)
+    return _build_flat_pattern(polygons, "0301")
 
-    lid_offset_x = base.width + 30.0
-    lid_W = flat_W + t * 2.0
-    lid_L = flat_L + t * 2.0
 
-    center_lid = _polygon_rectangle(lid_offset_x + skirt, skirt, lid_L, lid_W)
-    polygons.append(center_lid)
+# ============================================================================
+# 4a. KATLANIR KARTON (Pacdora/ambalaj): Straight / Reverse Tuck End
+# ============================================================================
+def _chamfered_flap(left: float, right: float, hinge_y: float, direction: int,
+                    depth: float, chamfer: float) -> Polygon:
+    """Dış köşeleri pahlanmış kapak (tuck/dust flap için)."""
+    chamfer = max(0.0, min(chamfer, (right - left) / 2.0 - 0.01, depth - 0.01))
+    y_out = hinge_y + direction * depth
+    y_c = hinge_y + direction * (depth - chamfer)
+    return _safe_polygon(Polygon([
+        (left, hinge_y), (right, hinge_y),
+        (right, y_c), (right - chamfer, y_out),
+        (left + chamfer, y_out), (left, y_c),
+    ]))
 
-    polygons.append(_polygon_flap(lid_offset_x + skirt, lid_offset_x + skirt + lid_L, skirt, -1, skirt))
-    polygons.append(_polygon_flap(lid_offset_x + skirt, lid_offset_x + skirt + lid_L, skirt + lid_W, +1, skirt))
 
+def _tuck_closure(x_left: float, x_right: float, hinge_y: float, direction: int,
+                  closure_depth: float, tuck_depth: float) -> List[Polygon]:
+    """Kapanış paneli + onun ucundaki tuck (dil) kapağı."""
+    polys = [_polygon_rectangle(x_left, min(hinge_y, hinge_y + direction * closure_depth),
+                                x_right - x_left, closure_depth)]
+    out_y = hinge_y + direction * closure_depth
+    inset = min(2.0, (x_right - x_left) * 0.05)
+    polys.append(_chamfered_flap(x_left + inset, x_right - inset, out_y, direction, tuck_depth,
+                                 chamfer=min(6.0, tuck_depth * 0.5)))
+    return polys
+
+
+def _generate_tuck_end(box: BoxParams, material: Material, box_type: str, reverse: bool) -> FlatPattern:
+    L, W, H = float(box.length), float(box.width), float(box.height)
+    t = max(float(material.thickness), 0.01)
+    flat_L, flat_W, flat_H = _flat_dimension(L, t), _flat_dimension(W, t), _flat_dimension(H, t)
+
+    glue = 15.0
+    g = FLAP_SLOT_GAP / 2.0
+    closure_depth = flat_W
+    tuck_depth = min(max(flat_W * 0.25, 12.0), 25.0)
+    dust_depth = min(flat_W * 0.5, flat_H * 0.5)
+
+    widths = (flat_L, flat_W, flat_L, flat_W)       # Arka, Yan1, Ön, Yan2
+    xs = [glue]
+    for w in widths:
+        xs.append(xs[-1] + w)
+
+    polygons: List[Polygon] = [_polygon_chamfered_glue_flap(glue, 0.0, flat_H, min(8.0, flat_H * 0.2))]
+    for i, w in enumerate(widths):
+        polygons.append(_polygon_rectangle(xs[i], 0.0, w, flat_H))
+
+    # Toz kapakları (yan panellerde, üstte ve altta)
+    for i in (1, 3):
+        left, right = xs[i] + g, xs[i + 1] - g
+        polygons.append(_chamfered_flap(left, right, flat_H, +1, dust_depth, chamfer=min(8.0, dust_depth * 0.4)))
+        polygons.append(_chamfered_flap(left, right, 0.0, -1, dust_depth, chamfer=min(8.0, dust_depth * 0.4)))
+
+    # Kapanış panelleri: üst her zaman Arka panelde; alt STE'de Arka, RTE'de Ön panelde
+    top_i = 0
+    bottom_i = 2 if reverse else 0
+    polygons += _tuck_closure(xs[top_i], xs[top_i + 1], flat_H, +1, closure_depth, tuck_depth)
+    polygons += _tuck_closure(xs[bottom_i], xs[bottom_i + 1], 0.0, -1, closure_depth, tuck_depth)
     return _build_flat_pattern(polygons, box_type)
 
 
-def generate_fefco_0301_pattern(box: BoxParams, material: Material) -> FlatPattern:
-    """FEFCO 0301: Sığ kapak - kutu kapağı / hediye kutusu tarzı teleskopik kutu."""
-    return _generate_telescope_box(box, material, "0301", lid_depth_ratio=0.15)
+def generate_ste_pattern(box: BoxParams, material: Material) -> FlatPattern:
+    """Straight Tuck End: üst ve alt dil aynı (arka) panelden çıkar."""
+    return _generate_tuck_end(box, material, "ste", reverse=False)
 
 
-def generate_fefco_0217_pattern(box: BoxParams, material: Material) -> FlatPattern:
-    """FEFCO 0217: Derin kapak - arşiv/depolama kutusu tarzı teleskopik kutu.
+def generate_rte_pattern(box: BoxParams, material: Material) -> FlatPattern:
+    """Reverse Tuck End: üst dil arka, alt dil ön panelden çıkar."""
+    return _generate_tuck_end(box, material, "rte", reverse=True)
 
-    Kapak, kutu yüksekliğinin büyük kısmını (~%75) kaplayacak şekilde
-    derinleştirilir - taşıma sırasında içeriğin kapaktan görünmesini/
-    dökülmesini engeller, arşiv ve depolama kutularında tercih edilir.
+
+# ============================================================================
+# 4b. Pillow Box (yastık kutu) - eğri uçlu tek parça açınım
+# ============================================================================
+def generate_pillow_pattern(box: BoxParams, material: Material) -> FlatPattern:
+    """Yastık kutu: L = kutu uzunluğu, W x H = oval kesit.
+
+    Açınım genişliği oval kesit çevresine (Ramanujan yaklaşımı) eşittir; iki
+    uç yay biçiminde kesilir. Basitleştirilmiş bir yorumdur -> test kesimiyle
+    doğrulayın.
     """
-    return _generate_telescope_box(box, material, "0217", lid_depth_ratio=0.75)
+    import math
+    L, W, H = float(box.length), float(box.width), float(box.height)
+    a, b = W / 2.0, H / 2.0
+    circ = math.pi * (3 * (a + b) - math.sqrt((3 * a + b) * (a + 3 * b)))
+    amp = min(max(min(W, H) * 0.35, 8.0), L * 0.3)
+    n = 24
+    pts = []
+    # alt kenar (soldan sağa), sağ yay, üst kenar (sağdan sola), sol yay
+    pts.append((amp, 0.0)); pts.append((L - amp, 0.0))
+    for k in range(1, n):
+        yy = circ * k / n
+        pts.append((L - amp + amp * math.sin(math.pi * k / n), yy))
+    pts.append((L - amp, circ)); pts.append((amp, circ))
+    for k in range(n - 1, 0, -1):
+        yy = circ * k / n
+        pts.append((amp - amp * math.sin(math.pi * k / n), yy))
+    body = _safe_polygon(Polygon(pts))
+    glue_w = min(12.0, circ * 0.1)
+    glue = _safe_polygon(Polygon([(amp + 5, 0.0), (L - amp - 5, 0.0),
+                                  (L - amp - 5 - glue_w * 0.6, -glue_w), (amp + 5 + glue_w * 0.6, -glue_w)]))
+    return _build_flat_pattern([body, glue], "pillow")
 
 
 # ============================================================================
@@ -937,8 +1052,11 @@ BOX_GENERATORS = {
     "0201": generate_fefco_0201_pattern,
     "0202": generate_fefco_0202_pattern,
     "0203": generate_fefco_0203_pattern,
-    "0217": generate_fefco_0217_pattern,
     "0301": generate_fefco_0301_pattern,
+    "0204": generate_fefco_0204_pattern,
+    "ste": generate_ste_pattern,
+    "rte": generate_rte_pattern,
+    "pillow": generate_pillow_pattern,
     "0422": generate_fefco_0422_pattern,
     "0427": generate_fefco_0427_pattern,
     "0713": generate_fefco_0713_pattern,

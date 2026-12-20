@@ -88,7 +88,8 @@ from kolikesimapp.core.laser import (
     check_aggressive_parameters,
 )
 
-from kolikesimapp.core.exporters import export_nested_sheet_to_dxf, export_nested_sheet_to_svg
+from kolikesimapp.core.exporters import (export_nested_sheet_to_dxf, export_nested_sheet_to_svg,
+                                         export_nested_sheet_to_pdf)
 from kolikesimapp.core.project import save_project, load_project, make_output_folder_name, ensure_unique_folder
 
 
@@ -474,7 +475,7 @@ class MainWindow(QMainWindow):
         self.output_group = QGroupBox("CNC / CAD Çıktı Ayarları")
         output_layout = QVBoxLayout(self.output_group)
 
-        self.sheet_outline_checkbox = QCheckBox("Levha sınırını DXF/SVG dosyasına ekle")
+        self.sheet_outline_checkbox = QCheckBox("Levha sınırını DXF/SVG/PDF dosyasına ekle")
         self.sheet_outline_checkbox.setChecked(True)
         output_layout.addWidget(self.sheet_outline_checkbox)
 
@@ -494,8 +495,12 @@ class MainWindow(QMainWindow):
         self.generate_svg_button = QPushButton("SVG İndir")
         self.generate_svg_button.clicked.connect(self._on_generate_svg)
 
+        self.generate_pdf_button = QPushButton("PDF İndir")
+        self.generate_pdf_button.clicked.connect(self._on_generate_pdf)
+
         btn_row.addWidget(self.generate_dxf_button)
         btn_row.addWidget(self.generate_svg_button)
+        btn_row.addWidget(self.generate_pdf_button)
         output_layout.addLayout(btn_row)
 
         right_layout.addWidget(self.output_group)
@@ -638,10 +643,11 @@ class MainWindow(QMainWindow):
             self.output_group.setTitle("CNC / CAD Output Settings")
             self.btn_view_single.setText("Single Box Unfold")
             self.btn_view_sheet.setText("Full Sheet (Nesting Layout)")
-            self.sheet_outline_checkbox.setText("Include sheet outline in DXF/SVG")
+            self.sheet_outline_checkbox.setText("Include sheet outline in DXF/SVG/PDF")
             self.choose_folder_button.setText("Select Folder")
             self.generate_dxf_button.setText("Download DXF")
             self.generate_svg_button.setText("Download SVG")
+            self.generate_pdf_button.setText("Download PDF")
             self.preview_header_lbl.setText("2D Technical CAD Preview (Scroll Wheel to Zoom)")
 
             self.lbl_box_type.setText("Box Model:")
@@ -677,10 +683,11 @@ class MainWindow(QMainWindow):
             self.output_group.setTitle("CNC / CAD Çıktı Ayarları")
             self.btn_view_single.setText("Tek Koli Açınımı")
             self.btn_view_sheet.setText("Komple Levha (Nesting Yerleşimi)")
-            self.sheet_outline_checkbox.setText("Levha sınırını DXF/SVG dosyasına ekle")
+            self.sheet_outline_checkbox.setText("Levha sınırını DXF/SVG/PDF dosyasına ekle")
             self.choose_folder_button.setText("Klasör Seç")
             self.generate_dxf_button.setText("DXF İndir")
             self.generate_svg_button.setText("SVG İndir")
+            self.generate_pdf_button.setText("PDF İndir")
             self.preview_header_lbl.setText("2D Teknik CAD Önizleme (Tekerlekle Zoom Yapabilirsiniz)")
 
             self.lbl_box_type.setText("Koli Modeli:")
@@ -1144,6 +1151,34 @@ class MainWindow(QMainWindow):
                 include_sheet_outline=self.sheet_outline_checkbox.isChecked()
             )
             QMessageBox.information(self, "Başarılı", f"SVG oluşturuldu:\n{svg_path}")
+        except Exception as e:
+            QMessageBox.critical(self, "Hata", str(e))
+
+    def _on_generate_pdf(self):
+        if self.current_pattern is None or self.current_nesting is None:
+            QMessageBox.warning(self, "Uyarı", "Önce geçerli bir koli tasarımı hesaplanmalı.\n"
+                                                "Lütfen üstteki ölçü/ayarları kontrol edin.")
+            return
+        if has_errors(self.last_validation_results):
+            QMessageBox.warning(self, "Uyarı", "Hatalı tasarım için PDF oluşturulamaz. Kontrolleri inceleyin.")
+            return
+
+        base_folder = Path(self.output_folder_edit.text().strip() or Path.home() / "Koli_CNC_Projeleri")
+        folder_name = make_output_folder_name(self.project.box.length, self.project.box.width, self.project.box.height,
+                                              datetime.datetime.now())
+        project_folder = ensure_unique_folder(base_folder, folder_name)
+        folder_name = project_folder.name
+        cnc_folder = project_folder / "CNC"
+        cnc_folder.mkdir(parents=True, exist_ok=True)
+
+        pdf_path = cnc_folder / f"{folder_name}.pdf"
+        try:
+            export_nested_sheet_to_pdf(
+                self.current_pattern, self.current_nesting.placements,
+                self.project.sheet.width, self.project.sheet.height, str(pdf_path),
+                include_sheet_outline=self.sheet_outline_checkbox.isChecked()
+            )
+            QMessageBox.information(self, "Başarılı", f"PDF oluşturuldu:\n{pdf_path}")
         except Exception as e:
             QMessageBox.critical(self, "Hata", str(e))
 

@@ -1,0 +1,13 @@
+# Değişiklik Günlüğü
+
+## v1.1.0 — 2026-12-21
+
+### Düzeltildi
+- 0201/0202/0203: tüm kapaklar artık aynı uzunlukta (W/2; 0203'te ≈W). Yan kapaklar eskiden L/2 idi.
+- 0301: gerçek iki tepsili teleskop açınımı.
+- Yanlış etiketli `0217` kaldırıldı (eski projeler `0301`e eşlenir).
+
+### Eklendi
+- Yeni tipler: `0204`, `ste` (Straight Tuck End), `rte` (Reverse Tuck End), `pillow`.
+- PDF dışa aktarma (1:1 ölçekli vektör).
+- Testler: 88 -> 93.

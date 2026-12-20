@@ -46,6 +46,15 @@ def is_user_template(box_type: str) -> bool:
     return box_type in TEMPLATE_REGISTRY
 
 
+_DISPLAY_NAMES = {
+    "ste": "Straight Tuck End (katlanır karton)",
+    "rte": "Reverse Tuck End (katlanır karton)",
+    "pillow": "Pillow Box (yastık kutu)",
+    "0204": "FEFCO 0204 (Center Special Slotted)",
+    "0301": "FEFCO 0301 (Tam Teleskop, 2 tepsi)",
+}
+
+
 def get_display_name(box_type: str) -> str:
     """Bir koli tipi için kullanıcıya gösterilecek insan-okur ismi döndürür.
 
@@ -55,6 +64,8 @@ def get_display_name(box_type: str) -> str:
     """
     if box_type in TEMPLATE_REGISTRY:
         return TEMPLATE_REGISTRY[box_type].display_name or box_type
+    if box_type in _DISPLAY_NAMES:
+        return _DISPLAY_NAMES[box_type]
     if box_type.isdigit():
         return f"FEFCO {box_type.upper()}"
     return box_type.capitalize()

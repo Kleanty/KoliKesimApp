@@ -50,19 +50,22 @@ def test_compute_product_positions_count_matches_layout_total():
 # Kritik regresyon testi 1: major/minor kapak derinliği doğru eksene bağlı olmalı
 # ---------------------------------------------------------------------------
 
-def test_side_flap_depth_scales_with_length_not_width():
-    """Yan panel kapaklarının derinliği kutunun UZUNLUĞUNA (L) bağlı olmalı,
-    genişliğine (W) değil - aksi halde uzun/dar kutularda ortada kapanmayan
-    bir boşluk oluşur."""
+def test_rsc_all_flaps_equal_half_width_and_independent_of_length():
+    """FEFCO 0201: TUM kapaklar ayni uzunlukta ve W/2'dir (L'ye bagli degil).
+    Kaynak: Fibrebox Association / FEFCO - "All flaps have the same length,
+    and the two outer flaps are one-half the container's width"."""
     material = Material("Karton", 3)
-
     box_a = BoxParams("0201", length=300, width=200, height=150, minor_flap_clearance=5)
     box_b = BoxParams("0201", length=600, width=200, height=150, minor_flap_clearance=5)
+    pa = generate_flat_pattern(box_a, material)
+    pb = generate_flat_pattern(box_b, material)
 
-    pattern_a = generate_flat_pattern(box_a, material)
-    pattern_b = generate_flat_pattern(box_b, material)
-
-    assert pattern_b.height - pattern_a.height > 250
+    # L ikiye katlansa da levha yuksekligi (H + 2 * kapak) degismez
+    assert pa.height == pb.height
+    flat_H = _flat_dimension(150, 3)
+    flat_W = _flat_dimension(200, 3)
+    flap = (pa.height - flat_H) / 2.0
+    assert abs(flap - (flat_W / 2.0 - 5.0 / 2.0)) < 0.5
 
 
 def test_rsc_major_flap_closes_the_box_top():
@@ -105,7 +108,7 @@ def test_adjacent_flaps_are_cut_apart_not_fused_by_fold():
         "0427": 4,                  # taban<->yan duvar (x2) + kulak<->kapak (x2)
     }
 
-    for box_type in ("0200", "0201", "0202", "0203", "0217", "0301", "0713", "custom"):
+    for box_type in ("0200", "0201", "0202", "0203", "0204", "0713", "custom"):
         box = BoxParams(box_type, length=300, width=203, height=150, minor_flap_clearance=5)
         pattern = generate_flat_pattern(box, material)
 
@@ -204,18 +207,43 @@ def test_0427_has_ear_lock_geometry():
     assert pattern.line_count_by_layer()[LAYER_CUT] >= 20
 
 
-def test_0301_lid_bigger_than_base_for_telescoping_fit():
+def test_0301_is_two_separate_trays_and_lid_fits_over_base():
+    """0301 = iki ayri tepsi; kapagin ic olcusu tabanin dis olcusunden buyuk."""
     material = Material("Karton", 3)
-    pattern = generate_flat_pattern(BoxParams("0301", length=300, width=200, height=150), material)
-    base_only = generate_flat_pattern(BoxParams("0201", length=300, width=200, height=150), material)
-    assert pattern.width > base_only.width
+    p = generate_flat_pattern(BoxParams("0301", length=300, width=200, height=150), material)
+    # iki ayri tepsi -> baglantisiz iki polygon grubu
+    from shapely.ops import unary_union
+    parts = unary_union(p.polygons)
+    assert len(getattr(parts, "geoms", [parts])) == 2
+    # her parcanin en buyuk polygonu = taban paneli; kapak paneli tabandan buyuk olmali
+    def floor_area(part):
+        return max(q.area for q in p.polygons if part.contains(q.representative_point()))
+    areas = sorted(floor_area(g) for g in parts.geoms)
+    assert areas[1] > areas[0] * 1.02
 
 
-def test_0217_lid_deeper_than_0301():
+def test_0204_inner_flaps_reach_center_of_length():
     material = Material("Karton", 3)
-    p_0301 = generate_flat_pattern(BoxParams("0301", length=300, width=200, height=150), material)
-    p_0217 = generate_flat_pattern(BoxParams("0217", length=300, width=200, height=150), material)
-    assert p_0217.width > p_0301.width
+    p201 = generate_flat_pattern(BoxParams("0201", length=300, width=200, height=150), material)
+    p204 = generate_flat_pattern(BoxParams("0204", length=300, width=200, height=150), material)
+    assert p204.height - p201.height > 40           # L/2 > W/2
+
+
+def test_tuck_end_boxes_differ_only_in_bottom_tuck_side():
+    material = Material("Karton", 0.5)
+    ste = generate_flat_pattern(BoxParams("ste", length=80, width=40, height=100), material)
+    rte = generate_flat_pattern(BoxParams("rte", length=80, width=40, height=100), material)
+    assert ste.width == rte.width and ste.height == rte.height
+    assert {(l.p1, l.p2, l.layer) for l in ste.lines} != {(l.p1, l.p2, l.layer) for l in rte.lines}
+    # kapanis paneli + tuck: yukseklik H + 2*(W + tuck)'tan buyuk
+    assert ste.height > _flat_dimension(100, 0.5) + 2 * _flat_dimension(40, 0.5)
+
+
+def test_pillow_box_is_single_curved_piece():
+    material = Material("Karton", 0.5)
+    p = generate_flat_pattern(BoxParams("pillow", length=120, width=50, height=30), material)
+    assert p.width >= 120 - 1e-6
+    assert p.line_count_by_layer()[LAYER_CUT] > 40   # egri uclar cok segmentli
 
 
 def test_0713_has_tongue_and_slot_lock_geometry():
@@ -260,8 +288,8 @@ def test_custom_is_labeled_correctly_not_inherited_type():
 
 
 def test_all_box_types_have_expected_count():
-    assert len(BOX_TYPES) == 14
+    assert len(BOX_TYPES) == 17
     assert set(BOX_TYPES) == {
-        "0200", "0201", "0202", "0203", "0217", "0301", "0422", "0427", "0713",
-        "handhole", "partition", "0421", "display", "custom",
+        "0200", "0201", "0202", "0203", "0204", "0301", "0422", "0427", "0713",
+        "handhole", "partition", "0421", "display", "custom", "ste", "rte", "pillow",
     }

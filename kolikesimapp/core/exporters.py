@@ -425,3 +425,106 @@ def export_nested_sheet_to_svg(
         file.write("\n".join(svg_lines))
 
     return str(output_path)
+
+# ============================================================================
+# NESTED SHEET -> PDF (bağımlılıksız, vektör, gerçek ölçek)
+# ============================================================================
+
+_PDF_STYLES = {
+    # layer: (R, G, B, dash-array or None)
+    LAYER_CUT: (0.898, 0.224, 0.208, None),
+    LAYER_FOLD: (0.098, 0.463, 0.824, (4, 2)),
+    LAYER_MARK: (0.180, 0.490, 0.196, (2, 2)),
+    "SHEET": (0.467, 0.467, 0.467, (8, 4)),
+}
+
+
+def export_nested_sheet_to_pdf(
+    pattern: FlatPattern,
+    placements,
+    sheet_width: float,
+    sheet_height: float,
+    filepath: str,
+    include_sheet_outline: bool = True,
+) -> str:
+    """
+    Nesting sonucunu tek sayfalık, vektörel ve 1:1 ölçekli PDF olarak yazar
+    (Pacdora/ArtiosCAD benzeri 'PDF dieline' çıktısı; baskı/onay için).
+
+    Harici kütüphane gerektirmez: minimal PDF 1.4 doğrudan yazılır.
+    Sayfa boyutu = levha boyutu (mm -> pt, 72/25.4). Y ekseni DXF/SVG ile
+    aynı yönde görünsün diye çevrilir.
+    """
+
+    k = 72.0 / 25.4
+    page_w = sheet_width * k
+    page_h = sheet_height * k
+    pattern_width = pattern.width
+
+    def pt(x, y):
+        return x * k, page_h - y * k  # üstten alta (SVG ile aynı yön)
+
+    # Katmana göre grupla ki stil komutları az olsun
+    by_layer = {LAYER_CUT: [], LAYER_FOLD: [], LAYER_MARK: []}
+    for placement in placements:
+        rotated = bool(placement.rotated)
+        for line in pattern.lines:
+            if line.layer not in by_layer:
+                continue
+            p1, p2 = line.p1, line.p2
+            if rotated:
+                p1 = (p1[1], pattern_width - p1[0])
+                p2 = (p2[1], pattern_width - p2[0])
+            by_layer[line.layer].append((
+                pt(p1[0] + placement.x, p1[1] + placement.y),
+                pt(p2[0] + placement.x, p2[1] + placement.y),
+            ))
+
+    ops = []
+
+    def style(layer):
+        r, g, b, dash = _PDF_STYLES[layer]
+        ops.append(f"{r:.3f} {g:.3f} {b:.3f} RG 0.5 w")
+        if dash:
+            ops.append(f"[{dash[0]} {dash[1]}] 0 d")
+        else:
+            ops.append("[] 0 d")
+
+    if include_sheet_outline:
+        style("SHEET")
+        ops.append(f"0 0 {page_w:.3f} {page_h:.3f} re S")
+
+    for layer in (LAYER_MARK, LAYER_FOLD, LAYER_CUT):  # CUT en üstte
+        if not by_layer[layer]:
+            continue
+        style(layer)
+        for (x1, y1), (x2, y2) in by_layer[layer]:
+            ops.append(f"{x1:.3f} {y1:.3f} m {x2:.3f} {y2:.3f} l S")
+
+    stream = "\n".join(ops).encode("ascii")
+
+    objs = [
+        b"<< /Type /Catalog /Pages 2 0 R >>",
+        b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        (f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {page_w:.3f} {page_h:.3f}] "
+         f"/Contents 4 0 R /Resources << >> >>").encode("ascii"),
+        b"<< /Length " + str(len(stream)).encode() + b" >>\nstream\n" + stream + b"\nendstream",
+    ]
+
+    out = bytearray(b"%PDF-1.4\n")
+    offsets = []
+    for i, body in enumerate(objs, start=1):
+        offsets.append(len(out))
+        out += f"{i} 0 obj\n".encode() + body + b"\nendobj\n"
+    xref_pos = len(out)
+    out += f"xref\n0 {len(objs) + 1}\n".encode()
+    out += b"0000000000 65535 f \n"
+    for off in offsets:
+        out += f"{off:010d} 00000 n \n".encode()
+    out += (f"trailer\n<< /Size {len(objs) + 1} /Root 1 0 R >>\n"
+            f"startxref\n{xref_pos}\n%%EOF\n").encode()
+
+    output_path = Path(filepath)
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    output_path.write_bytes(bytes(out))
+    return str(output_path)

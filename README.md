@@ -137,7 +137,7 @@ açılışında bu klasördeki tüm `.json` dosyaları otomatik yüklenir.
 
 ---
 
-## Desteklenen Koli Tipleri / Supported Box Styles (14)
+## Desteklenen Koli Tipleri / Supported Box Styles (17)
 
 | Kod | Açıklama |
 |---|---|
@@ -145,8 +145,11 @@ açılışında bu klasördeki tüm `.json` dosyaları otomatik yüklenir.
 | `0201` | Standart RSC Koli (dünyada en çok kullanılan) |
 | `0202` | Kısmi Bindirmeli Koli |
 | `0203` | Tam Bindirmeli Koli (FOL) |
-| `0217` | Derin Kapaklı Teleskopik Kutu (arşiv/depolama) |
-| `0301` | Sığ Kapaklı Teleskopik Kutu (ayrı taban + kapak) |
+| `0204` | Center Special Slotted (iç ve dış kapaklar ortada buluşur) |
+| `0301` | Tam Teleskop: iki ayrı tepsi (taban + üstüne geçen kapak) |
+| `ste` | Straight Tuck End katlanır karton (Pacdora "tuck end box") |
+| `rte` | Reverse Tuck End katlanır karton |
+| `pillow` | Pillow Box (yastık kutu; basitleştirilmiş, test kesimi önerilir) |
 | `0421` | Kapaklı Kendinden Kilitli Kutu (pizza/hediye kutusu tarzı) |
 | `0422` | Kendinden Kilitli Tepsi (dilli/yuvalı, yapıştırıcısız) |
 | `0427` | Kendinden Kilitli Kargo Kutusu (kilit kulaklı / ear-lock, e-ticaret) |
@@ -250,3 +253,18 @@ kalıcı olarak korunuyor:
 - ⏳ Gerçek "irregular nesting" (şu an dikdörtgen grid nesting)
 - ⏳ PDF rapor çıktısı
 - ⏳ `user_templates/` için görsel (tıkla-çiz) bir düzenleyici arayüz
+
+
+## v1.1.0 Düzeltmeleri ve Yenilikleri
+
+- **Kapak derinliği düzeltildi (0201/0202/0203):** FEFCO kılavuzlarına göre RSC'de
+  *tüm kapaklar aynı uzunluktadır ve W/2'dir*. Eski sürüm yan kapakları L/2 yapıyordu
+  (kapaklar üç kat biniyordu). 0203'te kapaklar ≈ W (tam bindirme), 0202'de W/2 + bindirme.
+- **0301 yeniden yazıldı:** artık gerçek iki parçalı teleskop (iki ayrı tepsi). Eski sürüm
+  RSC'ye düz kapak ekliyordu.
+- **`0217` kaldırıldı:** 0217 slotlu (02) seridendir, teleskopik değildir; yanlış
+  etiketliydi. Eski proje dosyalarındaki `0217` otomatik olarak `0301`e çevrilir.
+- **Yeni tipler:** `0204`, `ste`, `rte`, `pillow`.
+- **PDF dışa aktarma:** levha boyutunda, 1:1 ölçekli vektör PDF (DXF/SVG'nin yanında).
+- Not: `ste`/`rte`/`pillow` yaygın katlanır-karton yapılarının basitleştirilmiş
+  yorumlarıdır; üretimden önce test kesimi yapın.

@@ -69,8 +69,11 @@ BOX_TYPES = (
     "0201",         # FEFCO 0201: Standart RSC Koli (Kapaklar ortada birleşir) - dünyada en çok kullanılan
     "0202",         # FEFCO 0202: Kısmi Bindirmeli Koli (Kapaklar biraz daha derin biner)
     "0203",         # FEFCO 0203: Tam Bindirmeli Koli (Kapaklar neredeyse tamamen üst üste biner)
-    "0217",         # FEFCO 0217: Derin Kapaklı Teleskopik Kutu (Arşiv/Depolama)
-    "0301",         # FEFCO 0301: Sığ Kapaklı Teleskopik Kutu (Ayrı Taban + Kapak)
+    "0204",         # FEFCO 0204: Center Special Slotted (iç+dış kapaklar ortada buluşur)
+    "0301",         # FEFCO 0301: Tam Teleskop (iki ayrı tepsi: taban + kapak)
+    "ste",          # Straight Tuck End katlanır karton (Pacdora "tuck end box")
+    "rte",          # Reverse Tuck End katlanır karton
+    "pillow",       # Pillow Box (yastık kutu)
     "0422",         # FEFCO 0422: Kendinden Kilitli Tepsi (Dilli/Yuvalı, yapıştırıcısız)
     "0427",         # FEFCO 0427: Kendinden Kilitli Kargo Kutusu (Kilit Kulaklı / Ear-Lock) - e-ticaret favorisi
     "0713",         # FEFCO 0713: Crash-Lock Otomatik Taban + Kilit Dilli Üst Kapak - fulfillment favorisi
@@ -80,6 +83,10 @@ BOX_TYPES = (
     "display",      # Perakende Teşhir Kutusu (POS / raf kutusu)
     "custom",       # Özel Parametrik Koli (0201 tabanlı, genişletilebilir)
 )
+
+# Eski sürümlerde yanlış etiketlenmiş tipler: 0217 aslında teleskopik DEĞİLDİ
+# (02-serisi slotlu tiptir); eski teleskopik kutu artık 0301'dir.
+LEGACY_BOX_TYPE_ALIASES = {"0217": "0301"}
 
 
 @dataclass
@@ -193,6 +200,12 @@ class Project:
                 f"Bu proje dosyası daha yeni bir sürümle oluşturulmuş (schema_version={version}). "
                 f"Uygulamayı güncelleyin."
             )
+        data = dict(data)
+        box_data = data.get("box")
+        if isinstance(box_data, dict) and box_data.get("box_type") in LEGACY_BOX_TYPE_ALIASES:
+            box_data = dict(box_data)
+            box_data["box_type"] = LEGACY_BOX_TYPE_ALIASES[box_data["box_type"]]
+            data["box"] = box_data
         proj = Project()
         proj.project_name = data.get("project_name", proj.project_name)
         proj.design_mode = data.get("design_mode", proj.design_mode)

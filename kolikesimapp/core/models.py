@@ -153,9 +153,12 @@ class Laser:
     """Laser cutting specifications."""
     laser_type: str = "CO2"
     power_watt: float = 40.0
+    # Kesim payı (mm). 0 = telafi kapalı. Tipik: CO2 0.15-0.30, diyot 0.25-0.50.
+    kerf_mm: float = 0.0
 
     def validate(self) -> bool:
-        return self.laser_type in ("CO2", "Diyot") and self.power_watt > 0
+        return (self.laser_type in ("CO2", "Diyot") and self.power_watt > 0
+                and 0.0 <= self.kerf_mm <= 2.0)
 
 
 PROJECT_SCHEMA_VERSION = 1

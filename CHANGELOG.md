@@ -7,7 +7,13 @@
 - 0301: gerçek iki tepsili teleskop açınımı.
 - Yanlış etiketli `0217` kaldırıldı (eski projeler `0301`e eşlenir).
 
+### Düzeltildi (ek)
+- `pillow`: çok kısa/dar ölçülerde geometri hatası.
+
 ### Eklendi
 - Yeni tipler: `0204`, `ste` (Straight Tuck End), `rte` (Reverse Tuck End), `pillow`.
 - PDF dışa aktarma (1:1 ölçekli vektör).
-- Testler: 88 -> 93.
+- Lazer: DXF'te birleştirilmiş kontürler (LWPOLYLINE), CUT en sonda; kerf telafisi;
+  katlama (score) parametreleri; CO2/diyot kalınlık uyarıları.
+- MIT lisansı.
+- Testler: 88 -> 100.

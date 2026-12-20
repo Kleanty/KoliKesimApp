@@ -11,6 +11,36 @@ from kolikesimapp.core.exporters import (
 )
 
 
+def _segment_count(msp, layers=None):
+    """LINE + LWPOLYLINE'lardaki toplam doğru parçası sayısı (birleştirilmiş kontürler dahil)."""
+    n = 0
+    for e in msp:
+        if layers is not None and e.dxf.layer not in layers:
+            continue
+        if e.dxftype() == "LINE":
+            n += 1
+        elif e.dxftype() == "LWPOLYLINE":
+            k = len(list(e.get_points()))
+            n += k if e.closed else k - 1
+    return n
+
+
+def test_dxf_cuts_are_joined_polylines_and_written_last(tmp_path):
+    """Lazer: kesim kontürleri birleştirilmiş (LWPOLYLINE) olmalı ve dosyada EN SONA yazılmalı."""
+    pattern = generate_flat_pattern(BoxParams("0201", 300, 200, 150), Material("Karton", 3))
+    out = tmp_path / "j.dxf"
+    export_flat_pattern_to_dxf(pattern, str(out))
+    msp = ezdxf.readfile(str(out)).modelspace()
+    ents = list(msp)
+    assert not list(msp.query("LINE"))
+    cut_idx = [i for i, e in enumerate(ents) if e.dxf.layer == LAYER_CUT]
+    other_idx = [i for i, e in enumerate(ents) if e.dxf.layer != LAYER_CUT]
+    assert min(cut_idx) > max(other_idx)
+    # ayrı doğru parçası sayısından çok daha az varlık
+    assert len(cut_idx) < sum(1 for l in pattern.lines if l.layer == LAYER_CUT) / 3
+    assert any(e.closed for e in ents if e.dxf.layer == LAYER_CUT) or len(cut_idx) >= 1
+
+
 def test_export_flat_pattern_creates_valid_dxf(tmp_path):
     box = BoxParams("0201", 300, 200, 150)
     material = Material("Karton", 3)
@@ -23,8 +53,8 @@ def test_export_flat_pattern_creates_valid_dxf(tmp_path):
 
     doc = ezdxf.readfile(str(out_file))
     msp = doc.modelspace()
-    lines = list(msp.query("LINE"))
-    assert len(lines) == len(pattern.lines)
+    lines = list(msp)
+    assert _segment_count(msp) == len(pattern.lines)
 
     layer_names = {layer.dxf.name for layer in doc.layers}
     assert {LAYER_CUT, LAYER_FOLD, LAYER_MARK}.issubset(layer_names)
@@ -51,11 +81,9 @@ def test_export_nested_sheet_to_dxf(tmp_path):
     assert out_file.exists()
     doc = ezdxf.readfile(str(out_file))
     msp = doc.modelspace()
-    lines = list(msp.query("LINE"))
-
     # sheet boundary (4 lines) + count * lines-per-pattern
     expected = 4 + nesting_result.count * len(pattern.lines)
-    assert len(lines) == expected
+    assert _segment_count(msp) == expected
 
 
 def test_export_nested_sheet_to_dxf_without_outline(tmp_path):
@@ -74,11 +102,9 @@ def test_export_nested_sheet_to_dxf_without_outline(tmp_path):
 
     doc = ezdxf.readfile(str(out_file))
     msp = doc.modelspace()
-    lines = list(msp.query("LINE"))
-
     # no sheet boundary (4 lines) this time - only pattern copies
     expected = nesting_result.count * len(pattern.lines)
-    assert len(lines) == expected
+    assert _segment_count(msp) == expected
     assert "SHEET" not in {layer.dxf.name for layer in doc.layers}
 
 

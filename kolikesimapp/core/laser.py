@@ -15,9 +15,22 @@ class LaserRecommendation:
     passes: int
     air_assist: str = "Orta/Yüksek"
     notes: str = ""
+    # Katlama (FOLD) çizgisi için: malzemeyi kesmeden çizen düşük güç/yüksek hız
+    # (score). 0 = otomatik hesaplanmadı. Değerler başlangıç noktasıdır; test edin.
+    score_power_percent: float = 0.0
+    score_speed_mm_min: float = 0.0
 
 
 def recommend_parameters(laser: Laser, material: Material) -> Optional[LaserRecommendation]:
+    rec = _recommend_cut(laser, material)
+    if rec is not None and rec.score_power_percent == 0.0:
+        # Katlama çizgisi: kesim gücünün ~%20-25'i, 2.5 kat hızda (başlangıç değeri).
+        rec.score_power_percent = round(max(rec.power_percent * 0.22, 5.0), 1)
+        rec.score_speed_mm_min = round(rec.speed_mm_min * 2.5, 0)
+    return rec
+
+
+def _recommend_cut(laser: Laser, material: Material) -> Optional[LaserRecommendation]:
     """
     Lazer tipi, gücü, malzeme cinsi ve kalınlığına göre endüstriyel standartlarda
     kesim ve kazıma parametreleri önerir.
@@ -98,4 +111,32 @@ def check_aggressive_parameters(rec: LaserRecommendation, laser: Laser) -> List[
     if laser.laser_type.upper() in ("DİYOT", "DIYOT"):
         if rec.passes > 3:
             warnings.append("Çoklu pas gerektiren kalın malzeme; işleme süresi uzun olacaktır.")
+    return warnings
+
+
+# Pratik kalınlık sınırları (mm): bu değerin üstünde tek lazer tipiyle kesim
+# güvenilir değildir. Ampirik kurallardır; makineye göre değişir.
+_PRACTICAL_MAX_THICKNESS = {
+    ("CO2", "karton"): 6.0, ("Diyot", "karton"): 3.0,
+    ("CO2", "mdf"): 12.0, ("Diyot", "mdf"): 6.0,
+}
+
+
+def check_laser_feasibility(laser: Laser, material: Material) -> List[str]:
+    """CO2 / diyot lazerin bu malzeme+kalınlığı gerçekçi kesip kesemeyeceğini uyarır."""
+    warnings: List[str] = []
+    name = material.name.lower()
+    kind = "karton" if ("karton" in name or "mukavva" in name or "flute" in name) else (
+        "mdf" if ("mdf" in name or "ahşap" in name) else None)
+    if kind is None:
+        return warnings
+    ltype = "Diyot" if laser.laser_type.upper() in ("DIYOT", "DİYOT") else "CO2"
+    limit = _PRACTICAL_MAX_THICKNESS[(ltype, kind)]
+    if material.thickness > limit:
+        warnings.append(
+            f"{ltype} lazerle {material.thickness:g} mm {kind} kesimi zor/güvenilmez "
+            f"(pratik sınır ≈ {limit:g} mm). Daha güçlü CO2 veya bıçaklı plotter düşünün."
+        )
+    if ltype == "Diyot" and kind == "karton" and laser.power_watt < 10:
+        warnings.append("10 W altı diyotta oluklu karton yanık kenar/tutuşma riski taşır; hava desteği kullanın.")
     return warnings

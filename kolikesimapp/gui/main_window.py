@@ -86,8 +86,10 @@ from kolikesimapp.core.validation import (
 from kolikesimapp.core.laser import (
     recommend_parameters,
     check_aggressive_parameters,
+    check_laser_feasibility,
 )
 
+from kolikesimapp.core.kerf import apply_kerf_compensation
 from kolikesimapp.core.exporters import (export_nested_sheet_to_dxf, export_nested_sheet_to_svg,
                                          export_nested_sheet_to_pdf)
 from kolikesimapp.core.project import save_project, load_project, make_output_folder_name, ensure_unique_folder
@@ -346,10 +348,22 @@ class MainWindow(QMainWindow):
         self.laser_power.setSuffix(" W")
         self.laser_power.valueChanged.connect(self._auto_recalculate)
 
+        self.laser_kerf = QDoubleSpinBox()
+        self.laser_kerf.setRange(0.0, 2.0)
+        self.laser_kerf.setDecimals(2)
+        self.laser_kerf.setSingleStep(0.05)
+        self.laser_kerf.setValue(0.0)
+        self.laser_kerf.setSuffix(" mm")
+        self.laser_kerf.setToolTip("Kesim payı (kerf). 0 = telafi kapalı. CO2 ≈ 0.15–0.30, diyot ≈ 0.25–0.50 mm. "
+                                   "Test kesimiyle ölçüp girin.")
+        self.laser_kerf.valueChanged.connect(self._auto_recalculate)
+        self.lbl_laser_kerf = QLabel("Kerf Telafisi:")
+
         self.lbl_laser_type = QLabel("Lazer Türü:")
         self.lbl_laser_power = QLabel("Lazer Gücü:")
         laser_form.addRow(self.lbl_laser_type, self.laser_type_combo)
         laser_form.addRow(self.lbl_laser_power, self.laser_power)
+        laser_form.addRow(self.lbl_laser_kerf, self.laser_kerf)
 
         self.laser_recommendation_label = QLabel("Öneri bekleniyor...")
         self.laser_recommendation_label.setWordWrap(True)
@@ -662,6 +676,7 @@ class MainWindow(QMainWindow):
             self.lbl_sheet_spacing.setText("Part Spacing:")
             self.lbl_laser_type.setText("Laser Type:")
             self.lbl_laser_power.setText("Laser Power:")
+            self.lbl_laser_kerf.setText("Kerf Compensation:")
 
             self.file_menu.setTitle("File")
             self.action_new.setText("New Project")
@@ -702,6 +717,7 @@ class MainWindow(QMainWindow):
             self.lbl_sheet_spacing.setText("Parça Boşluğu:")
             self.lbl_laser_type.setText("Lazer Türü:")
             self.lbl_laser_power.setText("Lazer Gücü:")
+            self.lbl_laser_kerf.setText("Kerf Telafisi:")
 
             self.file_menu.setTitle("Dosya")
             self.action_new.setText("Yeni Proje")
@@ -745,18 +761,21 @@ class MainWindow(QMainWindow):
             rec = recommend_parameters(project.laser, project.material)
             if rec:
                 warnings = check_aggressive_parameters(rec, project.laser)
-                if self.lang == "tr":
-                    warn_text = f" | Risk: {len(warnings)}" if warnings else ""
-                    self.laser_recommendation_label.setText(
-                        f"💡 <b>Lazer Önerisi:</b> Hız: {rec.speed_mm_min} mm/dk | "
-                        f"Güç: %{rec.power_percent} | Pass: {rec.passes}{warn_text}"
-                    )
-                else:
-                    warn_text = f" | Risk: {len(warnings)}" if warnings else ""
-                    self.laser_recommendation_label.setText(
-                        f"💡 <b>Laser Recommendation:</b> Speed: {rec.speed_mm_min} mm/min | "
-                        f"Power: %{rec.power_percent} | Pass: {rec.passes}{warn_text}"
-                    )
+                warnings += check_laser_feasibility(project.laser, project.material)
+                tr = self.lang == "tr"
+                head = "Lazer Önerisi" if tr else "Laser Recommendation"
+                spd = "Hız" if tr else "Speed"
+                pwr = "Güç" if tr else "Power"
+                unit = "mm/dk" if tr else "mm/min"
+                text = (f"💡 <b>{head} (kesim):</b> {spd}: {rec.speed_mm_min:g} {unit} | "
+                        f"{pwr}: %{rec.power_percent:g} | Pass: {rec.passes}<br>"
+                        f"<b>{'Katlama (score)' if tr else 'Fold (score)'}:</b> {spd}: "
+                        f"{rec.score_speed_mm_min:g} {unit} | {pwr}: %{rec.score_power_percent:g}")
+                if rec.notes:
+                    text += f"<br><i>{rec.notes}</i>"
+                for w in warnings:
+                    text += f"<br>⚠ {w}"
+                self.laser_recommendation_label.setText(text)
             else:
                 self.laser_recommendation_label.setText(
                     "⚠ Bu kombinasyon için veri tabanında öneri yok." if self.lang == "tr"
@@ -764,6 +783,8 @@ class MainWindow(QMainWindow):
                 )
 
             pattern = generate_pattern(project.box, project.material)
+            if project.laser.kerf_mm > 0:
+                pattern = apply_kerf_compensation(pattern, project.laser.kerf_mm)
             self.current_pattern = pattern
 
             nesting = nest_single_pattern(pattern.width, pattern.height, project.sheet)
@@ -936,6 +957,7 @@ class MainWindow(QMainWindow):
         self.project.laser = Laser(
             laser_type=self.laser_type_combo.currentText(),
             power_watt=self.laser_power.value(),
+            kerf_mm=self.laser_kerf.value(),
         )
         return self.project
 
@@ -966,6 +988,7 @@ class MainWindow(QMainWindow):
         laser_idx = self.laser_type_combo.findText(p.laser.laser_type)
         if laser_idx >= 0: self.laser_type_combo.setCurrentIndex(laser_idx)
         self.laser_power.setValue(p.laser.power_watt)
+        self.laser_kerf.setValue(p.laser.kerf_mm)
 
     def _draw_single_pattern(self, pattern):
         self.scene.clear()

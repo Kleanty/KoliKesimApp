@@ -15,6 +15,7 @@ from pathlib import Path
 
 import ezdxf
 
+from .kerf import chain_lines
 from .geometry import (
     FlatPattern,
     LAYER_CUT,
@@ -111,6 +112,30 @@ def _create_dxf_document():
     return doc
 
 
+
+# ============================================================================
+# KONTÜR BİRLEŞTİRME (lazer için): ayrı LINE yerine LWPOLYLINE
+# ============================================================================
+
+_WRITE_ORDER = (LAYER_MARK, LAYER_FOLD, LAYER_CUT)   # önce işaret/katlama, EN SON kesim
+
+
+def _add_pattern_to_dxf(modelspace, pattern, transform=None):
+    """Açınımı katman sırasıyla (MARK, FOLD, CUT) birleştirilmiş kontürler olarak yazar.
+
+    Lazer yazılımları katmanı/nesneyi dosya sırasıyla işler; kesimi sona almak,
+    parça düşmeden önce katlama çizgilerinin çizilmesini garanti eder.
+    """
+    for layer in _WRITE_ORDER:
+        layer_lines = [ln for ln in pattern.lines if ln.layer == layer]
+        for points, closed in chain_lines(layer_lines):
+            if transform is not None:
+                points = [transform(p) for p in points]
+            if len(points) < 2:
+                continue
+            modelspace.add_lwpolyline(points, close=closed, dxfattribs={"layer": layer})
+
+
 # ============================================================================
 # FLAT PATTERN -> DXF
 # ============================================================================
@@ -126,21 +151,7 @@ def export_flat_pattern_to_dxf(
     doc = _create_dxf_document()
     modelspace = doc.modelspace()
 
-    for line in pattern.lines:
-        if line.layer not in (
-            LAYER_CUT,
-            LAYER_FOLD,
-            LAYER_MARK,
-        ):
-            continue
-
-        modelspace.add_line(
-            line.p1,
-            line.p2,
-            dxfattribs={
-                "layer": line.layer,
-            },
-        )
+    _add_pattern_to_dxf(modelspace, pattern)
 
     output_path = Path(filepath)
     output_path.parent.mkdir(parents=True, exist_ok=True)
@@ -203,43 +214,13 @@ def export_nested_sheet_to_dxf(
         offset_y = placement.y
         rotated = bool(placement.rotated)
 
-        for line in pattern.lines:
-            p1 = line.p1
-            p2 = line.p2
+        def transform(p, _rot=rotated, _ox=offset_x, _oy=offset_y):
+            x, y = p
+            if _rot:
+                x, y = y, pattern_width - x
+            return (x + _ox, y + _oy)
 
-            if rotated:
-                p1 = (
-                    p1[1],
-                    pattern_width - p1[0],
-                )
-                p2 = (
-                    p2[1],
-                    pattern_width - p2[0],
-                )
-
-            transformed_p1 = (
-                p1[0] + offset_x,
-                p1[1] + offset_y,
-            )
-            transformed_p2 = (
-                p2[0] + offset_x,
-                p2[1] + offset_y,
-            )
-
-            if line.layer not in (
-                LAYER_CUT,
-                LAYER_FOLD,
-                LAYER_MARK,
-            ):
-                continue
-
-            modelspace.add_line(
-                transformed_p1,
-                transformed_p2,
-                dxfattribs={
-                    "layer": line.layer,
-                },
-            )
+        _add_pattern_to_dxf(modelspace, pattern, transform)
 
     output_path = Path(filepath)
     output_path.parent.mkdir(parents=True, exist_ok=True)

@@ -690,8 +690,11 @@ def generate_pillow_pattern(box: BoxParams, material: Material) -> FlatPattern:
         pts.append((amp - amp * math.sin(math.pi * k / n), yy))
     body = _safe_polygon(Polygon(pts))
     glue_w = min(12.0, circ * 0.1)
-    glue = _safe_polygon(Polygon([(amp + 5, 0.0), (L - amp - 5, 0.0),
-                                  (L - amp - 5 - glue_w * 0.6, -glue_w), (amp + 5 + glue_w * 0.6, -glue_w)]))
+    flat_len = L - 2.0 * amp                      # düz alt kenarın uzunluğu
+    inset = min(5.0, flat_len * 0.15)
+    taper = min(glue_w * 0.6, (flat_len - 2.0 * inset) / 2.0 - 0.1)
+    glue = _safe_polygon(Polygon([(amp + inset, 0.0), (L - amp - inset, 0.0),
+                                  (L - amp - inset - taper, -glue_w), (amp + inset + taper, -glue_w)]))
     return _build_flat_pattern([body, glue], "pillow")
 
 

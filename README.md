@@ -266,5 +266,15 @@ kalıcı olarak korunuyor:
   etiketliydi. Eski proje dosyalarındaki `0217` otomatik olarak `0301`e çevrilir.
 - **Yeni tipler:** `0204`, `ste`, `rte`, `pillow`.
 - **PDF dışa aktarma:** levha boyutunda, 1:1 ölçekli vektör PDF (DXF/SVG'nin yanında).
+- **Lazer odaklı iyileştirmeler (CO2 ve diyot):**
+  - DXF'te kesim/katlama çizgileri artık tek tek `LINE` yerine **birleştirilmiş kontürler**
+    (`LWPOLYLINE`, kapalı döngüler) olarak yazılır: lazer her parçada durup kalkmaz,
+    köşelerde yanık izi kalmaz, kesim süresi kısalır. Yazma sırası MARK → FOLD → **CUT (en son)**.
+  - **Kerf telafisi** (`Kerf Telafisi` alanı, varsayılan 0 = kapalı): kesim konturu kerf/2
+    dışa ötelenir, katlama çizgileri değişmez. Tipik kerf: CO2 ≈ 0.15–0.30 mm, diyot ≈ 0.25–0.50 mm
+    (test kesimiyle ölçüp girin).
+  - Lazer önerisine **katlama (score)** gücü/hızı eklendi; CO2/diyotun kalınlık sınırını aşan
+    kombinasyonlar için uyarı gösterilir (ör. diyot + 5 mm oluklu karton).
+  - `pillow` kutuda çok kısa/dar ölçülerde oluşan geometri hatası giderildi.
 - Not: `ste`/`rte`/`pillow` yaygın katlanır-karton yapılarının basitleştirilmiş
   yorumlarıdır; üretimden önce test kesimi yapın.

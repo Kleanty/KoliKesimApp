@@ -50,6 +50,7 @@ _DISPLAY_NAMES = {
     "ste": "Straight Tuck End (katlanır karton)",
     "rte": "Reverse Tuck End (katlanır karton)",
     "pillow": "Pillow Box (yastık kutu)",
+    "hex": "Altıgen Tepsi (kapaksız)",
     "0204": "FEFCO 0204 (Center Special Slotted)",
     "0301": "FEFCO 0301 (Tam Teleskop, 2 tepsi)",
 }

@@ -663,6 +663,34 @@ def generate_rte_pattern(box: BoxParams, material: Material) -> FlatPattern:
 
 
 # ============================================================================
+# 4c. Altıgen tepsi (Pacdora "hexagonal box" ailesi, kapaksız)
+# ============================================================================
+def generate_hex_tray_pattern(box: BoxParams, material: Material) -> FlatPattern:
+    """Düzgün altıgen taban + 6 dikdörtgen duvar (her biri tabana menteşeli).
+
+    Düz kenarlar arası genişlik = min(L, W); yükseklik = H. Duvarlar birbirinden
+    ayrı kesilir (köşelerde yalnızca bir noktada değişirler), yapıştırma/bantlama
+    ile birleştirilir. Kapak yoktur.
+    """
+    import math
+    t = max(float(material.thickness), 0.01)
+    across_flats = _flat_dimension(min(float(box.length), float(box.width)), t)
+    d = _flat_dimension(float(box.height), t)
+    side = across_flats / math.sqrt(3.0)
+    verts = [(side * math.cos(math.radians(30 + 60 * k)), side * math.sin(math.radians(30 + 60 * k)))
+             for k in range(6)]
+    polys = [_safe_polygon(Polygon(verts))]
+    for k in range(6):
+        p1, p2 = verts[k], verts[(k + 1) % 6]
+        mx, my = (p1[0] + p2[0]) / 2.0, (p1[1] + p2[1]) / 2.0
+        norm = math.hypot(mx, my)
+        nx, ny = mx / norm, my / norm                       # merkezden dışa
+        polys.append(_safe_polygon(Polygon([
+            p1, p2, (p2[0] + nx * d, p2[1] + ny * d), (p1[0] + nx * d, p1[1] + ny * d)])))
+    return _build_flat_pattern(polys, "hex")
+
+
+# ============================================================================
 # 4b. Pillow Box (yastık kutu) - eğri uçlu tek parça açınım
 # ============================================================================
 def generate_pillow_pattern(box: BoxParams, material: Material) -> FlatPattern:
@@ -1060,6 +1088,7 @@ BOX_GENERATORS = {
     "ste": generate_ste_pattern,
     "rte": generate_rte_pattern,
     "pillow": generate_pillow_pattern,
+    "hex": generate_hex_tray_pattern,
     "0422": generate_fefco_0422_pattern,
     "0427": generate_fefco_0427_pattern,
     "0713": generate_fefco_0713_pattern,

@@ -288,8 +288,22 @@ def test_custom_is_labeled_correctly_not_inherited_type():
 
 
 def test_all_box_types_have_expected_count():
-    assert len(BOX_TYPES) == 17
+    assert len(BOX_TYPES) == 18
     assert set(BOX_TYPES) == {
         "0200", "0201", "0202", "0203", "0204", "0301", "0422", "0427", "0713",
-        "handhole", "partition", "0421", "display", "custom", "ste", "rte", "pillow",
+        "handhole", "partition", "0421", "display", "custom", "ste", "rte", "pillow", "hex",
     }
+
+
+def test_hex_tray_is_regular_hexagon_with_six_hinged_walls():
+    material = Material("Karton", 3)
+    p = generate_flat_pattern(BoxParams("hex", length=100, width=140, height=40), material)
+    assert len(p.polygons) == 7
+    base = max(p.polygons, key=lambda q: q.area)
+    af = _flat_dimension(100, 3)                       # min(L, W)
+    import math
+    assert abs(base.area - (math.sqrt(3) / 2.0) * af ** 2) < 1.0
+    folds = [l for l in p.lines if l.layer == LAYER_FOLD]
+    assert len(folds) == 6                             # her duvar tabana tek katlama
+    wall = [q for q in p.polygons if q is not base]
+    assert all(abs(q.area - (af / math.sqrt(3)) * _flat_dimension(40, 3)) < 1.0 for q in wall)

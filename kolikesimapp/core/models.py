@@ -74,6 +74,7 @@ BOX_TYPES = (
     "ste",          # Straight Tuck End katlanır karton (Pacdora "tuck end box")
     "rte",          # Reverse Tuck End katlanır karton
     "pillow",       # Pillow Box (yastık kutu)
+    "hex",          # Altıgen tepsi (düz kenarlar arası = min(L, W))
     "0422",         # FEFCO 0422: Kendinden Kilitli Tepsi (Dilli/Yuvalı, yapıştırıcısız)
     "0427",         # FEFCO 0427: Kendinden Kilitli Kargo Kutusu (Kilit Kulaklı / Ear-Lock) - e-ticaret favorisi
     "0713",         # FEFCO 0713: Crash-Lock Otomatik Taban + Kilit Dilli Üst Kapak - fulfillment favorisi

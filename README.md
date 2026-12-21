@@ -137,7 +137,7 @@ açılışında bu klasördeki tüm `.json` dosyaları otomatik yüklenir.
 
 ---
 
-## Desteklenen Koli Tipleri / Supported Box Styles (17)
+## Desteklenen Koli Tipleri / Supported Box Styles (18)
 
 | Kod | Açıklama |
 |---|---|
@@ -150,6 +150,7 @@ açılışında bu klasördeki tüm `.json` dosyaları otomatik yüklenir.
 | `ste` | Straight Tuck End katlanır karton (Pacdora "tuck end box") |
 | `rte` | Reverse Tuck End katlanır karton |
 | `pillow` | Pillow Box (yastık kutu; basitleştirilmiş, test kesimi önerilir) |
+| `hex` | Altıgen tepsi, kapaksız (düz kenarlar arası = min(L, W)) |
 | `0421` | Kapaklı Kendinden Kilitli Kutu (pizza/hediye kutusu tarzı) |
 | `0422` | Kendinden Kilitli Tepsi (dilli/yuvalı, yapıştırıcısız) |
 | `0427` | Kendinden Kilitli Kargo Kutusu (kilit kulaklı / ear-lock, e-ticaret) |
@@ -264,7 +265,7 @@ kalıcı olarak korunuyor:
   RSC'ye düz kapak ekliyordu.
 - **`0217` kaldırıldı:** 0217 slotlu (02) seridendir, teleskopik değildir; yanlış
   etiketliydi. Eski proje dosyalarındaki `0217` otomatik olarak `0301`e çevrilir.
-- **Yeni tipler:** `0204`, `ste`, `rte`, `pillow`.
+- **Yeni tipler:** `0204`, `ste`, `rte`, `pillow`, `hex`.
 - **PDF dışa aktarma:** levha boyutunda, 1:1 ölçekli vektör PDF (DXF/SVG'nin yanında).
 - **Lazer odaklı iyileştirmeler (CO2 ve diyot):**
   - DXF'te kesim/katlama çizgileri artık tek tek `LINE` yerine **birleştirilmiş kontürler**

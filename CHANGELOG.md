@@ -11,9 +11,9 @@
 - `pillow`: çok kısa/dar ölçülerde geometri hatası.
 
 ### Eklendi
-- Yeni tipler: `0204`, `ste` (Straight Tuck End), `rte` (Reverse Tuck End), `pillow`.
+- Yeni tipler: `0204`, `ste` (Straight Tuck End), `rte` (Reverse Tuck End), `pillow`, `hex` (altıgen tepsi).
 - PDF dışa aktarma (1:1 ölçekli vektör).
 - Lazer: DXF'te birleştirilmiş kontürler (LWPOLYLINE), CUT en sonda; kerf telafisi;
   katlama (score) parametreleri; CO2/diyot kalınlık uyarıları.
 - MIT lisansı.
-- Testler: 88 -> 100.
+- Testler: 88 -> 101.
